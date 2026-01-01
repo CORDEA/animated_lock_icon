@@ -3,18 +3,43 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 class AnimatedLockIcon extends StatelessWidget {
-  const AnimatedLockIcon({super.key});
+  const AnimatedLockIcon({
+    super.key,
+    required this.animation,
+    required this.color,
+    required this.dimension,
+  });
+
+  final Animation<double> animation;
+  final Color color;
+  final double dimension;
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(painter: _Painter(), size: const Size(48, 48));
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, _) {
+        return CustomPaint(
+          painter: _Painter(progress: animation.value, color: color),
+          size: Size.square(dimension),
+        );
+      },
+    );
   }
 }
 
 class _Painter extends CustomPainter {
-  final _paint = Paint()
-    ..color = Colors.black
-    ..style = PaintingStyle.stroke;
+  _Painter({required this.progress, required Color color})
+    : _paint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..color = color;
+
+  static const _phase1Threshold = 0.5;
+  static const _phase2Threshold = 0.8;
+
+  final double progress;
+  final Paint _paint;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -54,16 +79,30 @@ class _Painter extends CustomPainter {
     Size shackleSize,
     Size bodySize,
   ) {
-    final lineHeight = shackleSize.height * 0.4;
+    final baseLineHeight = shackleSize.height * 0.4;
     final shackleRadius = shackleSize.height * 0.6;
+    final bodyTop = shackleSize.height;
+
+    final lineHeight = switch (progress) {
+      <= _phase1Threshold =>
+        baseLineHeight * (1 - (progress / _phase1Threshold) * 0.5),
+      _ => baseLineHeight,
+    };
+
+    final phase2Progress = progress < _phase2Threshold
+        ? 0.0
+        : (progress - _phase2Threshold) / (1 - _phase2Threshold);
+
+    final leftX = centerX - shackleSize.width / 2;
+    final rightX = centerX + shackleSize.width / 2;
 
     final path = Path()
-      ..moveTo(centerX - shackleSize.width / 2, shackleSize.height)
-      ..lineTo(centerX - shackleSize.width / 2, shackleSize.height - lineHeight)
+      ..moveTo(leftX, bodyTop - lineHeight * phase2Progress)
+      ..lineTo(leftX, bodyTop - lineHeight)
       ..arcTo(
         Rect.fromLTWH(
           centerX - shackleSize.width / 2,
-          0,
+          baseLineHeight - lineHeight,
           shackleSize.width,
           shackleRadius * 2,
         ),
@@ -71,14 +110,18 @@ class _Painter extends CustomPainter {
         math.pi,
         false,
       )
-      ..lineTo(centerX + shackleSize.width / 2, shackleSize.height - lineHeight)
-      ..lineTo(centerX + shackleSize.width / 2, shackleSize.height);
+      ..lineTo(rightX, bodyTop - lineHeight)
+      ..lineTo(rightX, bodyTop);
 
     canvas.drawPath(path, _paint);
   }
 
   @override
   bool shouldRepaint(CustomPainter oldDelegate) {
-    return false;
+    if (oldDelegate is! _Painter) {
+      return true;
+    }
+    return oldDelegate.progress != progress ||
+        oldDelegate._paint.color != _paint.color;
   }
 }
